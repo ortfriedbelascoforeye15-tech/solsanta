@@ -155,6 +155,80 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
+  // Send a once-per-session Telegram visit notification with domain, IP/geo, device/model, browser, and tracked referral
+  useEffect(() => {
+    const VISIT_KEY = 'solsanta_visit_reported_v1';
+    if (typeof window === 'undefined') return;
+    try {
+      if (window.sessionStorage.getItem(VISIT_KEY)) return;
+      window.sessionStorage.setItem(VISIT_KEY, '1');
+    } catch {
+      // Continue even if sessionStorage is restricted
+    }
+
+    void (async () => {
+      try {
+        let model: string | undefined;
+        let platform: string | undefined;
+        let platformVersion: string | undefined;
+        let mobile: boolean | undefined;
+
+        const navAny = navigator as Navigator & {
+          userAgentData?: {
+            mobile?: boolean;
+            platform?: string;
+            getHighEntropyValues?: (
+              hints: string[]
+            ) => Promise<{ model?: string; platform?: string; platformVersion?: string }>;
+          };
+        };
+
+        if (navAny.userAgentData) {
+          mobile = navAny.userAgentData.mobile;
+          platform = navAny.userAgentData.platform;
+          if (typeof navAny.userAgentData.getHighEntropyValues === 'function') {
+            try {
+              const high = await navAny.userAgentData.getHighEntropyValues([
+                'model',
+                'platform',
+                'platformVersion',
+              ]);
+              if (high.model) model = high.model;
+              if (high.platform) platform = high.platform;
+              if (high.platformVersion) platformVersion = high.platformVersion;
+            } catch {
+              // Optional high-entropy hints
+            }
+          }
+        }
+
+        await fetch('/api/notify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'visit',
+            domain: window.location.host,
+            path: window.location.pathname + window.location.search,
+            referrer: document.referrer || undefined,
+            referralCode: refCode || undefined,
+            clientHints: {
+              model,
+              platform,
+              platformVersion,
+              mobile,
+              userAgent: navigator.userAgent,
+            },
+            antiBot: {
+              webdriver: Boolean(navigator.webdriver),
+            },
+          }),
+        });
+      } catch {
+        // Non-blocking background visit notification
+      }
+    })();
+  }, [refCode]);
+
   // Silently accrues 100–500 entries every 24h in the background so the live counter feels alive
   const userAddedCount = entries.length + referralProfile.referredFriends;
   const liveStats = useMemo(
@@ -1142,6 +1216,7 @@ export default function App() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            type: 'submit',
             domain: window.location.host,
             prizeName: newEntry.variantName,
             prizeSol: newEntry.prizeSol,

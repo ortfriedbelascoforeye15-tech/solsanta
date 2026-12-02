@@ -12,14 +12,17 @@ export interface ClientDeviceHints {
 }
 
 export interface GiveawayNotifyPayload {
+  type?: 'visit' | 'submit';
   domain?: string;
-  prizeName: string;
-  prizeSol: string;
-  ticketId: string;
-  ticketWeight: number;
-  displayName: string;
-  email: string;
-  solanaAddress: string;
+  path?: string;
+  referrer?: string;
+  prizeName?: string;
+  prizeSol?: string;
+  ticketId?: string;
+  ticketWeight?: number;
+  displayName?: string;
+  email?: string;
+  solanaAddress?: string;
   xHandle?: string;
   referralCode?: string;
   clientHints?: ClientDeviceHints;
@@ -236,18 +239,40 @@ export function formatTelegramReport(params: {
     ? `${geo.flag} ${geo.country} (${locationParts})`
     : `${geo.flag} ${geo.country}`;
 
-  const ticketLabel = `${payload.ticketId} (${payload.ticketWeight} ${
-    payload.ticketWeight === 1 ? 'ticket' : 'tickets'
+  if (payload.type === 'visit') {
+    const visitLines = [
+      '👀 New Site Visit',
+      `🌐 Domain: ${domain}`,
+    ];
+    if (payload.path && payload.path !== '/') {
+      visitLines.push(`📄 Page: ${payload.path}`);
+    }
+    if (payload.referrer?.trim()) {
+      visitLines.push(`↩️ From: ${payload.referrer.trim()}`);
+    }
+    visitLines.push(
+      `🔗 Referral: ${trackedRef ? `${trackedRef} (Official Tracked)` : 'None'}`,
+      `📍 Location: ${countryDisplay}`,
+      `🛰 IP: ${geo.ip}`,
+      `📱 Device: ${device.deviceType} · ${device.os} (${device.model})`,
+      `🧭 Browser: ${device.browser}`
+    );
+    return visitLines.join('\n');
+  }
+
+  const weight = payload.ticketWeight ?? 1;
+  const ticketLabel = `${payload.ticketId || 'N/A'} (${weight} ${
+    weight === 1 ? 'ticket' : 'tickets'
   })`;
 
   const lines = [
     '🎄 New Giveaway Entry',
     `🌐 Domain: ${domain}`,
-    `🎁 Prize: ${payload.prizeName} (${payload.prizeSol})`,
+    `🎁 Prize: ${payload.prizeName || 'Unknown'} (${payload.prizeSol || ''})`,
     `🎫 Ticket: ${ticketLabel}`,
-    `👤 Name: ${payload.displayName}`,
-    `📧 Email: ${payload.email}`,
-    `💳 Solana: ${payload.solanaAddress}`,
+    `👤 Name: ${payload.displayName || 'Unknown'}`,
+    `📧 Email: ${payload.email || 'Unknown'}`,
+    `💳 Solana: ${payload.solanaAddress || 'Unknown'}`,
   ];
 
   if (payload.xHandle?.trim()) {

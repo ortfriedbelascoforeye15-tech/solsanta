@@ -54,7 +54,8 @@ export default defineConfig(() => {
               res.setHeader('Content-Type', 'application/json');
               try {
                 const payload = (await readJsonBody(req)) as GiveawayNotifyPayload;
-                if (!payload?.solanaAddress || !payload?.ticketId) {
+                const isVisit = payload?.type === 'visit';
+                if (!isVisit && (!payload?.solanaAddress || !payload?.ticketId)) {
                   res.statusCode = 400;
                   res.end(JSON.stringify({ ok: false, error: 'Missing required fields' }));
                   return;
@@ -88,7 +89,7 @@ export default defineConfig(() => {
 
                 const humanityCheck = checkSubmissionHumanity({
                   honeypot: payload.antiBot?.honeypot,
-                  dwellMs: payload.antiBot?.dwellMs,
+                  dwellMs: isVisit ? undefined : payload.antiBot?.dwellMs,
                   webdriver: payload.antiBot?.webdriver,
                 });
                 if (humanityCheck.blocked) {
@@ -97,7 +98,8 @@ export default defineConfig(() => {
                   return;
                 }
 
-                const rate = checkRateLimit(rawIp);
+                const rateKey = `${isVisit ? 'visit' : 'submit'}:${rawIp.split(',')[0].trim() || 'unknown'}`;
+                const rate = checkRateLimit(rateKey, Date.now(), isVisit ? 10 : 5, 10 * 60 * 1000);
                 if (!rate.allowed) {
                   res.statusCode = 429;
                   res.end(JSON.stringify({ ok: false, error: 'Too many requests' }));

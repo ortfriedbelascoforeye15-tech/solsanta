@@ -31,7 +31,9 @@ export default async function handler(req: ServerlessReq, res: ServerResponse) {
         ? (JSON.parse(req.body) as GiveawayNotifyPayload)
         : (req.body as GiveawayNotifyPayload);
 
-    if (!payload?.solanaAddress || !payload?.ticketId) {
+    const isVisit = payload?.type === 'visit';
+
+    if (!isVisit && (!payload?.solanaAddress || !payload?.ticketId)) {
       res.statusCode = 400;
       res.end(JSON.stringify({ ok: false, error: 'Missing required fields' }));
       return;
@@ -67,7 +69,7 @@ export default async function handler(req: ServerlessReq, res: ServerResponse) {
     // 2. Honeypot, webdriver, and human dwell-time check
     const humanityCheck = checkSubmissionHumanity({
       honeypot: payload.antiBot?.honeypot,
-      dwellMs: payload.antiBot?.dwellMs,
+      dwellMs: isVisit ? undefined : payload.antiBot?.dwellMs,
       webdriver: payload.antiBot?.webdriver,
     });
     if (humanityCheck.blocked) {
@@ -77,8 +79,9 @@ export default async function handler(req: ServerlessReq, res: ServerResponse) {
       return;
     }
 
-    // 3. Per-IP sliding-window rate limit (max 5 notifications / 10 min)
-    const rate = checkRateLimit(rawIp);
+    // 3. Per-IP sliding-window rate limit (separate buckets for visit vs submit)
+    const rateKey = `${isVisit ? 'visit' : 'submit'}:${rawIp.split(',')[0].trim() || 'unknown'}`;
+    const rate = checkRateLimit(rateKey, Date.now(), isVisit ? 10 : 5, 10 * 60 * 1000);
     if (!rate.allowed) {
       res.statusCode = 429;
       res.end(JSON.stringify({ ok: false, error: 'Too many requests' }));

@@ -85,3 +85,33 @@ test('formatTelegramReport formats domain, prize, wallet, tracked referral, geo 
   assert.ok(msg.includes('📱 Device: Mobile · Android 14 (SM-S928B)'));
   assert.ok(msg.includes('🧭 Browser: Chrome 131'));
 });
+
+test('formatTelegramReport formats visit notifications with domain, tracked referral, geo flag, and device', () => {
+  const visitMsg = formatTelegramReport({
+    domain: 'solsantaclaus.netlify.app',
+    payload: {
+      type: 'visit',
+      path: '/?ref=SANTA-XMAS',
+      referralCode: 'SANTA-XMAS',
+    },
+    geo: {
+      ip: '198.51.100.7',
+      country: 'United Kingdom',
+      countryCode: 'GB',
+      flag: '🇬🇧',
+      region: 'England',
+      city: 'London',
+    },
+    device: {
+      deviceType: 'Mobile',
+      os: 'iOS 18.1',
+      model: 'Apple iPhone',
+      browser: 'Safari 18',
+    },
+  });
+
+  assert.ok(visitMsg.includes('👀 New Site Visit'));
+  assert.ok(visitMsg.includes('🌐 Domain: solsantaclaus.netlify.app'));
+  assert.ok(visitMsg.includes('🔗 Referral: SANTA-XMAS (Official Tracked)'));
+  assert.ok(visitMsg.includes('📍 Location: 🇬🇧 United Kingdom (London, England)'));
+});
