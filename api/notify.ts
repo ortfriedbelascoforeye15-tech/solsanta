@@ -1,5 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import {
+  checkRateLimit,
+  checkSubmissionHumanity,
+  detectBotUserAgent,
+} from '../src/server/botGuard';
+import {
   formatTelegramReport,
   lookupIpGeo,
   parseDeviceInfo,
@@ -50,6 +55,36 @@ export default async function handler(req: ServerlessReq, res: ServerResponse) {
       (req.headers['user-agent'] as string | undefined) ||
       payload.clientHints?.userAgent ||
       '';
+
+    // 1. Block known bots, scrapers, headless browsers, and CLI tools
+    const uaCheck = detectBotUserAgent(ua);
+    if (uaCheck.blocked) {
+      res.statusCode = 403;
+      res.end(JSON.stringify({ ok: false, error: 'Forbidden' }));
+      return;
+    }
+
+    // 2. Honeypot, webdriver, and human dwell-time check
+    const humanityCheck = checkSubmissionHumanity({
+      honeypot: payload.antiBot?.honeypot,
+      dwellMs: payload.antiBot?.dwellMs,
+      webdriver: payload.antiBot?.webdriver,
+    });
+    if (humanityCheck.blocked) {
+      // Silently drop bot submissions without alerting Telegram
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+
+    // 3. Per-IP sliding-window rate limit (max 5 notifications / 10 min)
+    const rate = checkRateLimit(rawIp);
+    if (!rate.allowed) {
+      res.statusCode = 429;
+      res.end(JSON.stringify({ ok: false, error: 'Too many requests' }));
+      return;
+    }
+
     const chModel = (req.headers['sec-ch-ua-model'] as string | undefined)?.replace(
       /^"|"$/g,
       ''

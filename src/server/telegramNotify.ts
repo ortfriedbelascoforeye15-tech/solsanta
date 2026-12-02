@@ -23,6 +23,11 @@ export interface GiveawayNotifyPayload {
   xHandle?: string;
   referralCode?: string;
   clientHints?: ClientDeviceHints;
+  antiBot?: {
+    honeypot?: string;
+    dwellMs?: number;
+    webdriver?: boolean;
+  };
 }
 
 export interface ParsedDeviceInfo {

@@ -44,6 +44,8 @@ interface GiveawayModalProps {
     referralCode: string;
     variant: HolidayVariant;
     boxSlots: number;
+    honeypot: string;
+    dwellMs: number;
   }) => void;
 }
 
@@ -68,13 +70,17 @@ export function GiveawayModal({
   const [xHandle, setXHandle] = useState('');
   const [referralCode, setReferralCode] = useState(incomingReferralCode ?? '');
   const [agreedToRules, setAgreedToRules] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [touchedWallet, setTouchedWallet] = useState(false);
 
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const openedAtRef = useRef<number>(Date.now());
 
   useEffect(() => {
     if (open) {
+      openedAtRef.current = Date.now();
+      setHoneypot('');
       setSelectedVariantId(initialVariant.id);
       if (incomingReferralCode && !referralCode) {
         setReferralCode(incomingReferralCode);
@@ -143,6 +149,8 @@ export function GiveawayModal({
       referralCode: normalizedRef,
       variant: activeVariant,
       boxSlots,
+      honeypot,
+      dwellMs: Date.now() - openedAtRef.current,
     });
 
     setDisplayName('');
@@ -341,6 +349,29 @@ export function GiveawayModal({
             )}
 
             <form onSubmit={handleSubmit} noValidate className="mt-5 space-y-4">
+              {/* Invisible anti-bot honeypot field — humans never interact with it */}
+              <div
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  left: '-9999px',
+                  width: '1px',
+                  height: '1px',
+                  overflow: 'hidden',
+                }}
+              >
+                <label htmlFor="giveaway-company-website">Website</label>
+                <input
+                  id="giveaway-company-website"
+                  name="website"
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={honeypot}
+                  onChange={(e) => setHoneypot(e.target.value)}
+                />
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <label

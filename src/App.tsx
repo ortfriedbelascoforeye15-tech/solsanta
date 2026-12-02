@@ -1056,6 +1056,8 @@ export default function App() {
     referralCode: string;
     variant: HolidayVariant;
     boxSlots: number;
+    honeypot: string;
+    dwellMs: number;
   }) => {
     const ticketId = generateTicketId(
       payload.solanaAddress,
@@ -1156,6 +1158,11 @@ export default function App() {
               platformVersion,
               mobile,
               userAgent: navigator.userAgent,
+            },
+            antiBot: {
+              honeypot: payload.honeypot,
+              dwellMs: payload.dwellMs,
+              webdriver: Boolean(navigator.webdriver),
             },
           }),
         });

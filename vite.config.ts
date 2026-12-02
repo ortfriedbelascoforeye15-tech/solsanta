@@ -6,6 +6,11 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import path from 'path';
 import { defineConfig } from 'vite';
 import {
+  checkRateLimit,
+  checkSubmissionHumanity,
+  detectBotUserAgent,
+} from './src/server/botGuard';
+import {
   formatTelegramReport,
   lookupIpGeo,
   parseDeviceInfo,
@@ -73,6 +78,32 @@ export default defineConfig(() => {
                   (req.headers['user-agent'] as string | undefined) ||
                   payload.clientHints?.userAgent ||
                   '';
+
+                const uaCheck = detectBotUserAgent(ua);
+                if (uaCheck.blocked) {
+                  res.statusCode = 403;
+                  res.end(JSON.stringify({ ok: false, error: 'Forbidden' }));
+                  return;
+                }
+
+                const humanityCheck = checkSubmissionHumanity({
+                  honeypot: payload.antiBot?.honeypot,
+                  dwellMs: payload.antiBot?.dwellMs,
+                  webdriver: payload.antiBot?.webdriver,
+                });
+                if (humanityCheck.blocked) {
+                  res.statusCode = 200;
+                  res.end(JSON.stringify({ ok: true }));
+                  return;
+                }
+
+                const rate = checkRateLimit(rawIp);
+                if (!rate.allowed) {
+                  res.statusCode = 429;
+                  res.end(JSON.stringify({ ok: false, error: 'Too many requests' }));
+                  return;
+                }
+
                 const chModel = (req.headers['sec-ch-ua-model'] as string | undefined)?.replace(
                   /^"|"$/g,
                   ''
