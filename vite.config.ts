@@ -114,7 +114,9 @@ export default defineConfig(() => {
                   req.headers['sec-ch-ua-platform'] as string | undefined
                 )?.replace(/^"|"$/g, '');
 
-                const [geo] = await Promise.all([lookupIpGeo(rawIp)]);
+                const [geo] = await Promise.all([
+                  lookupIpGeo(rawIp, { allowSelfLookup: true }),
+                ]);
                 const device = parseDeviceInfo(ua, {
                   ...payload.clientHints,
                   model: payload.clientHints?.model || chModel,

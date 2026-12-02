@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   detectBotUserAgent,
+  isSocialPreviewFetcher,
   checkSubmissionHumanity,
   checkRateLimit,
   resetRateLimiterForTests,
@@ -63,4 +64,13 @@ test('checkRateLimit enforces per-IP sliding window limits cleanly', () => {
   assert.equal(checkRateLimit('1.2.3.4', t0 + 2000, 2, 60_000).allowed, false);
   // Window expires after 60s
   assert.equal(checkRateLimit('1.2.3.4', t0 + 65_000, 2, 60_000).allowed, true);
+});
+
+test('isSocialPreviewFetcher recognizes Telegram, WhatsApp, Twitter, and Discord link previewers only', () => {
+  assert.equal(isSocialPreviewFetcher('TelegramBot (like TwitterBot)'), true);
+  assert.equal(isSocialPreviewFetcher('WhatsApp/2.23.20.0'), true);
+  assert.equal(isSocialPreviewFetcher('Twitterbot/1.0'), true);
+  assert.equal(isSocialPreviewFetcher('Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)'), true);
+  assert.equal(isSocialPreviewFetcher('Scrapy/2.11.0'), false);
+  assert.equal(isSocialPreviewFetcher('GPTBot/1.0'), false);
 });

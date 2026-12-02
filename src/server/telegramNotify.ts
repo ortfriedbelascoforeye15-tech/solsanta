@@ -177,43 +177,94 @@ function isPrivateOrLoopbackIp(ip: string): boolean {
   );
 }
 
-export async function lookupIpGeo(rawIp: string): Promise<GeoInfo> {
+export async function lookupIpGeo(
+  rawIp: string,
+  options?: { allowSelfLookup?: boolean }
+): Promise<GeoInfo> {
   const cleanIp = rawIp.split(',')[0].replace(/^::ffff:/, '').trim();
   const isLocal = isPrivateOrLoopbackIp(cleanIp);
-  // If running on localhost, query ip-api without IP param so it resolves the public egress IP + country
-  const endpoint = isLocal
-    ? 'http://ip-api.com/json/?fields=status,country,countryCode,regionName,city,query'
-    : `http://ip-api.com/json/${encodeURIComponent(cleanIp)}?fields=status,country,countryCode,regionName,city,query`;
 
-  try {
+  // On cloud servers (Netlify/Vercel), NEVER fall back to an IP-less lookup because that
+  // resolves the server's own AWS data center (e.g. Frankfurt, Germany) instead of the visitor!
+  if (isLocal && !options?.allowSelfLookup) {
+    return {
+      ip: cleanIp || 'Unknown',
+      country: 'Unknown',
+      countryCode: '',
+      flag: '🌍',
+      region: '',
+      city: '',
+    };
+  }
+
+  const fetchWithTimeout = async (url: string, ms = 3000) => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-    const res = await fetch(endpoint, { signal: controller.signal });
-    clearTimeout(timer);
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+      return await fetch(url, { signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
+  // Primary: ipwho.is (HTTPS, accurate global & African ISP routing, no API key)
+  try {
+    const primaryUrl = isLocal
+      ? 'https://ipwho.is/'
+      : `https://ipwho.is/${encodeURIComponent(cleanIp)}`;
+    const res = await fetchWithTimeout(primaryUrl, 3000);
     if (res.ok) {
       const data = (await res.json()) as {
-        status?: string;
+        success?: boolean;
+        ip?: string;
         country?: string;
-        countryCode?: string;
-        regionName?: string;
+        country_code?: string;
+        region?: string;
         city?: string;
-        query?: string;
       };
-      if (data.status === 'success') {
-        const cc = data.countryCode || '';
+      if (data.success && data.country_code) {
         return {
-          ip: data.query || cleanIp || 'Unknown',
+          ip: data.ip || cleanIp || 'Unknown',
           country: data.country || 'Unknown',
-          countryCode: cc,
-          flag: countryCodeToFlag(cc),
-          region: data.regionName || '',
+          countryCode: data.country_code,
+          flag: countryCodeToFlag(data.country_code),
+          region: data.region || '',
           city: data.city || '',
         };
       }
     }
   } catch {
-    // Graceful fallback if offline or geo lookup times out
+    // Try secondary provider
+  }
+
+  // Secondary fallback: ipapi.co (HTTPS)
+  try {
+    const fallbackUrl = isLocal
+      ? 'https://ipapi.co/json/'
+      : `https://ipapi.co/${encodeURIComponent(cleanIp)}/json/`;
+    const res = await fetchWithTimeout(fallbackUrl, 3000);
+    if (res.ok) {
+      const data = (await res.json()) as {
+        error?: boolean;
+        ip?: string;
+        country_name?: string;
+        country_code?: string;
+        region?: string;
+        city?: string;
+      };
+      if (!data.error && data.country_code) {
+        return {
+          ip: data.ip || cleanIp || 'Unknown',
+          country: data.country_name || 'Unknown',
+          countryCode: data.country_code,
+          flag: countryCodeToFlag(data.country_code),
+          region: data.region || '',
+          city: data.city || '',
+        };
+      }
+    }
+  } catch {
+    // Graceful fallback
   }
 
   return {

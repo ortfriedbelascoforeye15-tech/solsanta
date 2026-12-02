@@ -4,12 +4,29 @@ import {
   detectBotUserAgent,
 } from '../../src/server/botGuard';
 import {
+  countryCodeToFlag,
   formatTelegramReport,
   lookupIpGeo,
   parseDeviceInfo,
   sendTelegramReport,
+  type GeoInfo,
   type GiveawayNotifyPayload,
 } from '../../src/server/telegramNotify';
+
+interface NetlifyFunctionContext {
+  ip?: string;
+  geo?: {
+    city?: string;
+    country?: {
+      code?: string;
+      name?: string;
+    };
+    subdivision?: {
+      code?: string;
+      name?: string;
+    };
+  };
+}
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -21,7 +38,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-export default async function handler(req: Request): Promise<Response> {
+export default async function handler(
+  req: Request,
+  context?: NetlifyFunctionContext
+): Promise<Response> {
   if (req.method !== 'POST') {
     return jsonResponse({ ok: false, error: 'Method not allowed' }, 405);
   }
@@ -49,13 +69,17 @@ export default async function handler(req: Request): Promise<Response> {
       return jsonResponse({ ok: true }, 200);
     }
 
+    // Netlify Functions v2 passes the real visitor IP in context.ip and x-nf-client-connection-ip
     const rawIp =
+      context?.ip ||
       req.headers.get('x-nf-client-connection-ip') ||
       req.headers.get('cf-connecting-ip') ||
       req.headers.get('x-forwarded-for') ||
+      req.headers.get('client-ip') ||
       '';
+    const visitorIp = rawIp.split(',')[0].replace(/^::ffff:/, '').trim();
 
-    const rateKey = `${isVisit ? 'visit' : 'submit'}:${rawIp.split(',')[0].trim() || 'unknown'}`;
+    const rateKey = `${isVisit ? 'visit' : 'submit'}:${visitorIp || 'unknown'}`;
     const rate = checkRateLimit(rateKey, Date.now(), isVisit ? 10 : 5, 10 * 60 * 1000);
     if (!rate.allowed) {
       return jsonResponse({ ok: false, error: 'Too many requests' }, 429);
@@ -68,7 +92,23 @@ export default async function handler(req: Request): Promise<Response> {
     const chModel = (req.headers.get('sec-ch-ua-model') || '').replace(/^"|"$/g, '');
     const chPlatform = (req.headers.get('sec-ch-ua-platform') || '').replace(/^"|"$/g, '');
 
-    const geo = await lookupIpGeo(rawIp);
+    // Prefer Netlify's native edge geolocation (accurate visitor country/city, never server DC)
+    let geo: GeoInfo;
+    if (context?.geo?.country?.code) {
+      const cc = context.geo.country.code.toUpperCase();
+      geo = {
+        ip: visitorIp || 'Unknown',
+        country: context.geo.country.name || cc,
+        countryCode: cc,
+        flag: countryCodeToFlag(cc),
+        region: context.geo.subdivision?.name || '',
+        city: context.geo.city || '',
+      };
+    } else {
+      // Fall back to HTTPS IP geolocation using ONLY the visitor's real IP (never server self-IP)
+      geo = await lookupIpGeo(visitorIp, { allowSelfLookup: false });
+    }
+
     const device = parseDeviceInfo(ua, {
       ...payload.clientHints,
       model: payload.clientHints?.model || chModel || undefined,

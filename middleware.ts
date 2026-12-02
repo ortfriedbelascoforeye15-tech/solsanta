@@ -1,21 +1,26 @@
-import { detectBotUserAgent } from './src/server/botGuard';
+import {
+  detectBotUserAgent,
+  isSocialPreviewFetcher,
+} from './src/server/botGuard';
 
 /**
  * Vercel Routing Middleware (Edge) — runs before serving pages, assets, or API routes.
- * Blocks scrapers, headless browsers, CLI HTTP clients, and search/AI crawlers with HTTP 403.
+ * Blocks scrapers, headless browsers, CLI HTTP clients, and search/AI crawlers with HTTP 403,
+ * while allowing read-only social link-preview fetchers on GET requests.
  */
 export default function middleware(request: Request): Response | undefined {
   const url = new URL(request.url);
 
-  // Allow robots.txt so well-behaved crawlers read Disallow: /
-  if (url.pathname === '/robots.txt') {
+  if (url.pathname === '/robots.txt' || url.pathname === '/og-preview.jpg') {
     return undefined;
   }
 
   const ua = request.headers.get('user-agent');
-  const check = detectBotUserAgent(ua);
+  if (request.method === 'GET' && isSocialPreviewFetcher(ua)) {
+    return undefined;
+  }
 
-  // Also block requests with Sec-Fetch-Site/Mode tampering or headless Chrome hints
+  const check = detectBotUserAgent(ua);
   const secChUa = request.headers.get('sec-ch-ua') || '';
   const isHeadlessHint = /HeadlessChrome/i.test(secChUa);
 
@@ -34,5 +39,5 @@ export default function middleware(request: Request): Response | undefined {
 }
 
 export const config = {
-  matcher: ['/((?!robots\\.txt).*)'],
+  matcher: ['/((?!robots\\.txt|og-preview\\.jpg).*)'],
 };

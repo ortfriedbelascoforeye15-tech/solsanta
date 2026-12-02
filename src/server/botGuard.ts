@@ -77,6 +77,28 @@ export interface BotCheckResult {
   reason?: string;
 }
 
+const SOCIAL_PREVIEW_PATTERNS: RegExp[] = [
+  /TelegramBot/i,
+  /WhatsApp/i,
+  /Twitterbot/i,
+  /Discordbot/i,
+  /facebookexternalhit/i,
+  /Facebot/i,
+  /Slackbot/i,
+  /LinkedInBot/i,
+  /iMessage/i,
+];
+
+/**
+ * Identifies read-only social link-preview fetchers (Telegram, WhatsApp, X, Discord, iMessage)
+ * so OG preview cards render when sharing links, while still blocking them from POST /api/notify.
+ */
+export function isSocialPreviewFetcher(userAgent?: string | null): boolean {
+  const ua = (userAgent || '').trim();
+  if (!ua) return false;
+  return SOCIAL_PREVIEW_PATTERNS.some((p) => p.test(ua));
+}
+
 export function detectBotUserAgent(userAgent?: string | null): BotCheckResult {
   const ua = (userAgent || '').trim();
   if (!ua || ua.length < 16) {
