@@ -1,3 +1,25 @@
+# Allow social link-preview cards (Telegram, WhatsApp, X, Discord, iMessage)
+User-agent: TelegramBot
+Allow: /
+
+User-agent: Twitterbot
+Allow: /
+
+User-agent: WhatsApp
+Allow: /
+
+User-agent: Discordbot
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+User-agent: Slackbot
+Allow: /
+
+User-agent: LinkedInBot
+Allow: /
+
 # Block all search crawlers, scrapers, and AI harvesters
 User-agent: *
 Disallow: /

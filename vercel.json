@@ -5,7 +5,7 @@
       "headers": [
         {
           "key": "X-Robots-Tag",
-          "value": "noindex, nofollow, noarchive, nosnippet, noimageindex"
+          "value": "noindex, nofollow"
         },
         {
           "key": "X-Content-Type-Options",
